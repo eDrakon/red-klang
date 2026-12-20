@@ -245,6 +245,37 @@ def _():
     assert unsupported_reason(None) is None
 
 
+@check("KlangCompat: userinfo y serverinfo no inventan el estado")
+def _():
+    import redbot.cogs.general.general as general
+    import redbot.cogs.mod.names as names
+
+    from red_klang.cogs.klangcompat.presence import fix_serverinfo, fix_userinfo
+
+    user = discord.Embed(description="Chilling in offline status")
+    user.set_author(name="\N{MEDIUM WHITE CIRCLE}\N{VARIATION SELECTOR-16} ana", url="https://x.invalid/a.png")
+    assert fix_userinfo(user, names._, "es-ES")
+    assert user.description == "Estado no disponible en Klang", user.description
+    assert user.author.name == "ana" and user.author.url == "https://x.invalid/a.png"
+    custom = discord.Embed(description="Playing: algo")
+    assert not fix_userinfo(custom, names._, "en-US") and custom.description == "Playing: algo"
+
+    short = discord.Embed()
+    short.add_field(name="Users online", value="0/2")
+    short.add_field(name="Roles", value="16")
+    assert fix_serverinfo(short, general._, "en-US")
+    assert (short.fields[0].name, short.fields[0].value) == ("Members", "2"), short.fields[0]
+    assert short.fields[1].value == "16"
+
+    detailed = discord.Embed()
+    detailed.add_field(
+        name="Members:",
+        value="Users online: **0/2**\nHumans: **1**  • Bots: **1** \n\N{LARGE GREEN CIRCLE} **0** ",
+    )
+    assert fix_serverinfo(detailed, general._, "en-US")
+    assert detailed.fields[0].value == "Humans: **1**  • Bots: **1** ", detailed.fields[0].value
+
+
 if "--network" in sys.argv:
 
     @check("Red: GET /gateway de Klang (público, sin token)")
