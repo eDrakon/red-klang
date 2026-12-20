@@ -31,6 +31,18 @@ client.run("TOKEN_DE_KLANG")
 | `Webhook.url` | `discord.com/api/webhooks/…` | `api.klang.gg/api/v10/webhooks/…` |
 | `Webhook.from_url()` | Solo URLs de Discord | También URLs de Klang |
 | Conversores de mensajes y canales | Solo enlaces de Discord | También enlaces de `app.klang.gg`, con el ID que ve el bot o el de la barra de direcciones |
+| Códigos de emoji en lo que se envía | `:game_die:` (Klang lo muestra como texto) | 🎲 |
+
+## Códigos de emoji
+
+El cliente de Discord dibuja los códigos `:nombre:` como emoji, y muchos bots cuentan con ello.
+Klang los muestra como texto, así que `apply()` los cambia por el emoji Unicode en el texto y los
+embeds de todo lo que se envía (mensajes, ediciones, webhooks e interacciones). No toca los bloques
+de código, el código en línea, lo que va entre `<>` (menciones, emojis propios, marcas de tiempo)
+ni las URLs.
+
+Si Klang empieza a dibujarlos, se apaga sin tocar código con `KLANG_EMOJI_SHORTCODES=0`, o con
+`klang_dpy.apply(shortcodes=False)`.
 
 ## Cortafuegos
 

@@ -258,12 +258,78 @@ def _patch_webhooks(config: KlangConfig) -> None:
         setattr(cls, "from_url", classmethod(make(original)))
 
 
+def _patch_shortcodes() -> None:
+    """Convierte ``:nombre:`` en emoji Unicode en todo lo que se envía.
+
+    discord.py arma los mensajes (canales, ediciones, webhooks e
+    interacciones) con estas dos funciones; cada módulo las importa con
+    ``from ... import``, así que se cambian en todos los que las tienen.
+    """
+    import sys
+
+    import discord
+    import discord.http
+    import discord.webhook.async_
+
+    from .shortcodes import convert, convert_embed
+
+    targets = (
+        (discord.http, "handle_message_parameters"),
+        (discord.webhook.async_, "interaction_message_response_params"),
+    )
+    for module, name in targets:
+        original = getattr(module, name, None)
+        _require(callable(original), name)
+        if getattr(original, _MARKER, False):
+            continue
+
+        def make(original: Callable[..., Any]) -> Callable[..., Any]:
+            @functools.wraps(original)
+            def wrapper(*args: Any, **kwargs: Any) -> Any:
+                if args and isinstance(args[0], str):
+                    args = (convert(args[0]),) + args[1:]
+                if isinstance(kwargs.get("content"), str):
+                    kwargs["content"] = convert(kwargs["content"])
+                if isinstance(kwargs.get("embed"), discord.Embed):
+                    kwargs["embed"] = convert_embed(kwargs["embed"])
+                embeds = kwargs.get("embeds")
+                if isinstance(embeds, (list, tuple)):
+                    kwargs["embeds"] = [
+                        convert_embed(e) if isinstance(e, discord.Embed) else e for e in embeds
+                    ]
+                return original(*args, **kwargs)
+
+            setattr(wrapper, _MARKER, True)
+            return wrapper
+
+        patched = make(original)
+        replaced = []
+        for mod_name, mod in list(sys.modules.items()):
+            if (mod_name == "discord" or mod_name.startswith("discord.")) and getattr(mod, name, None) is original:
+                setattr(mod, name, patched)
+                replaced.append(mod_name)
+        log.debug("%s parcheado en: %s", name, ", ".join(sorted(replaced)))
+
+    import discord.abc
+    import discord.interactions
+    import discord.message
+
+    for module, name in (
+        (discord.abc, "handle_message_parameters"),
+        (discord.message, "handle_message_parameters"),
+        (discord.interactions, "interaction_message_response_params"),
+    ):
+        _require(getattr(getattr(module, name, None), _MARKER, False), f"{module.__name__}.{name}")
+
+
 # --------------------------------------------------------------------------- #
 # Punto de entrada
 # --------------------------------------------------------------------------- #
 
 
-def apply(config: Optional[KlangConfig] = None, *, firewall: bool = True) -> KlangConfig:
+def apply(
+    config: Optional[KlangConfig] = None, *, firewall: bool = True, shortcodes: Optional[bool] = None
+) -> KlangConfig:
     """Hace que discord.py hable con Klang. Llámalo antes de crear el cliente.
 
     Parameters
@@ -273,6 +339,12 @@ def apply(config: Optional[KlangConfig] = None, *, firewall: bool = True) -> Kla
     firewall:
         Si es ``True`` (lo recomendado), bloquea cualquier petición a Discord:
         ver :mod:`klang_dpy.firewall`.
+    shortcodes:
+        Si es ``True``, los códigos de emoji como ``:game_die:`` se envían
+        como el emoji Unicode, porque Klang no los dibuja: ver
+        :mod:`klang_dpy.shortcodes`. Por defecto está activado, salvo que la
+        variable de entorno ``KLANG_EMOJI_SHORTCODES`` valga ``0``: así se
+        puede apagar sin tocar código el día que Klang los dibuje.
 
     Returns
     -------
@@ -297,6 +369,14 @@ def apply(config: Optional[KlangConfig] = None, *, firewall: bool = True) -> Kla
     _patch_oauth_url(config)
     _patch_converters(config)
     _patch_webhooks(config)
+    if shortcodes is None:
+        import os
+
+        shortcodes = os.environ.get("KLANG_EMOJI_SHORTCODES", "1").strip().lower() not in ("0", "false", "no")
+    if shortcodes:
+        _patch_shortcodes()
+    else:
+        log.info("Conversión de códigos de emoji desactivada")
     if firewall:
         from . import firewall as _firewall
 

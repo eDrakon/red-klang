@@ -14,6 +14,8 @@ dependencies = [
     # Los parches se escribieron contra 2.7.1; la serie 2.x debería servir,
     # y apply() falla al arrancar si no encuentra algo que espera.
     "discord.py>=2.7,<3",
+    # Para convertir :game_die: y demás en emoji Unicode (ver shortcodes.py).
+    "emoji>=2.8,<3",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

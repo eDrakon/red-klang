@@ -132,6 +132,35 @@ async def _():
             assert hook.url == f"https://api.klang.gg/api/v10/webhooks/{SHIFTED}/{token}", hook.url
 
 
+@check("Códigos de emoji: se convierten al enviar, sin tocar código ni menciones")
+def _():
+    from discord.http import handle_message_parameters
+
+    from klang_dpy.shortcodes import convert
+
+    assert convert("@x :game_die: 14 :game_die:") == "@x \U0001F3B2 14 \U0001F3B2"
+    unchanged = (
+        "`:game_die:` y ```\n:smile:\n``` <:smile:123> <a:wave:4> <t:1:R> "
+        "https://example.com/:smile: :no_existe_esto: 10:30:00"
+    )
+    assert convert(unchanged) == unchanged, convert(unchanged)
+
+    embed = discord.Embed(title=":wave: hola", description="<:wave:1>")
+    embed.add_field(name="a", value=":game_die:")
+    with handle_message_parameters(content=":thumbsup:", embed=embed) as params:
+        sent = params.payload
+    assert sent["content"] == "\U0001F44D", sent["content"]
+    assert sent["embeds"][0]["title"] == "\U0001F44B hola", sent["embeds"]
+    assert sent["embeds"][0]["description"] == "<:wave:1>"
+    assert sent["embeds"][0]["fields"][0]["value"] == "\U0001F3B2"
+    assert embed.title == ":wave: hola", "el embed original no debe cambiar"
+    # El parche llega a los módulos que importaron la función por su nombre.
+    from discord import abc as dpy_abc, interactions as dpy_interactions
+
+    assert getattr(dpy_abc.handle_message_parameters, "_klang_dpy_patched", False)
+    assert getattr(dpy_interactions.interaction_message_response_params, "_klang_dpy_patched", False)
+
+
 @check("Cortafuegos: bloquea Discord sin conectarse")
 async def _():
     import aiohttp
