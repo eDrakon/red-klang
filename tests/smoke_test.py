@@ -1,0 +1,248 @@
+"""Pruebas rápidas de klang-dpy y red-klang, sin token ni pytest.
+
+    python tests/smoke_test.py            # sin red
+    python tests/smoke_test.py --network  # además, consulta los endpoints públicos de Klang
+
+Dentro de la imagen:
+
+    podman run --rm -v ./tests:/tests:ro red-klang:alpine python /tests/smoke_test.py --network
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+import traceback
+from types import SimpleNamespace
+
+RESULTS: list[tuple[str, bool, str]] = []
+
+
+def check(name: str):
+    def decorator(func):
+        try:
+            result = func()
+            if asyncio.iscoroutine(result):
+                asyncio.run(result)
+            RESULTS.append((name, True, ""))
+        except Exception as exc:  # noqa: BLE001
+            RESULTS.append((name, False, f"{type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}"))
+        return func
+
+    return decorator
+
+
+import klang_dpy  # noqa: E402
+
+CONFIG = klang_dpy.apply()
+
+import discord  # noqa: E402
+import discord.gateway  # noqa: E402
+import discord.http  # noqa: E402
+from discord.ext.commands import converter  # noqa: E402
+
+SHIFTED = 1323802873036800000 + 123456789  # un ID tal como lo ve el bot
+UNSHIFTED = 123456789  # el mismo, como en la barra de direcciones
+
+
+@check("apply() es idempotente y rechaza otra configuración")
+def _():
+    assert klang_dpy.apply() is CONFIG
+    try:
+        klang_dpy.apply(klang_dpy.KlangConfig(api_url="https://example.invalid/api/v10"))
+    except RuntimeError:
+        return
+    raise AssertionError("no lanzó RuntimeError")
+
+
+@check("API, gateway e imágenes apuntan a Klang")
+def _():
+    assert discord.http.Route.BASE == "https://api.klang.gg/api/v10", discord.http.Route.BASE
+    assert discord.http.Route("GET", "/users/@me").url == "https://api.klang.gg/api/v10/users/@me"
+    assert str(discord.gateway.DiscordWebSocket.DEFAULT_GATEWAY) == "wss://bot-gateway.klang.gg/"
+    assert discord.Asset.BASE == "https://media.klangcdn.com"
+
+
+@check("jump_url de mensajes, canales e hilos")
+def _():
+    msg = discord.message.PartialMessage.jump_url.fget(
+        SimpleNamespace(guild=SimpleNamespace(id=1), channel=SimpleNamespace(id=2), id=3)
+    )
+    assert msg == "https://app.klang.gg/channels/1/2/3", msg
+    assert discord.Message.jump_url.fget is discord.message.PartialMessage.jump_url.fget
+    chan = discord.abc.GuildChannel.jump_url.fget(SimpleNamespace(guild=SimpleNamespace(id=1), id=2))
+    assert chan == "https://app.klang.gg/channels/1/2", chan
+    thread = discord.Thread.jump_url.fget(SimpleNamespace(guild=SimpleNamespace(id=1), id=4))
+    assert thread == "https://app.klang.gg/channels/1/4", thread
+
+
+@check("oauth_url da el enlace de instalación de app.klang.gg")
+def _():
+    url = discord.utils.oauth_url(123, permissions=discord.Permissions(8))
+    assert url.startswith("https://app.klang.gg/oauth2/authorize?client_id=123"), url
+    assert "scope=bot" in url and "permissions=8" in url, url
+    # Algunas versiones exportan también discord.oauth_url: debe ser la parcheada.
+    assert getattr(discord, "oauth_url", discord.utils.oauth_url) is discord.utils.oauth_url
+
+
+@check("rewrite_klang_link normaliza IDs sin desplazar")
+def _():
+    link = f"https://app.klang.gg/channels/{UNSHIFTED}/{UNSHIFTED}/{SHIFTED}"
+    out = klang_dpy.rewrite_klang_link(link)
+    assert out == f"https://discord.com/channels/{SHIFTED}/{SHIFTED}/{SHIFTED}", out
+    assert klang_dpy.rewrite_klang_link("hola") == "hola"
+    assert klang_dpy.normalize_id(SHIFTED) == SHIFTED
+
+
+@check("Conversores aceptan enlaces de app.klang.gg")
+def _():
+    ctx = SimpleNamespace(channel=SimpleNamespace(id=1), guild=SimpleNamespace(id=2))
+    link = f"https://app.klang.gg/channels/{UNSHIFTED}/{UNSHIFTED}/{UNSHIFTED}"
+    guild_id, message_id, channel_id = converter.PartialMessageConverter._get_id_matches(ctx, link)
+    assert (guild_id, message_id, channel_id) == (SHIFTED, SHIFTED, SHIFTED)
+    dm = converter.PartialMessageConverter._get_id_matches(ctx, f"https://app.klang.gg/channels/@me/{SHIFTED}/{SHIFTED}")
+    assert dm[0] is None
+    match = converter.GuildChannelConverter._parse_from_url(f"https://app.klang.gg/channels/{SHIFTED}/{UNSHIFTED}")
+    assert match and int(match.group(1)) == SHIFTED
+    # El formato de la barra de direcciones de la app (un ejemplo real).
+    match = converter.GuildChannelConverter._parse_from_url(
+        "https://app.klang.gg/servers/111111111111111111/222222222222222222"
+    )
+    assert match and int(match.group(1)) == 222222222222222222 + klang_dpy.ID_SHIFT, match
+    servers_msg = converter.PartialMessageConverter._get_id_matches(
+        ctx, f"https://app.klang.gg/servers/{UNSHIFTED}/{UNSHIFTED}/{UNSHIFTED}"
+    )
+    assert servers_msg == (SHIFTED, SHIFTED, SHIFTED), servers_msg
+    # Los enlaces de Discord siguen funcionando igual.
+    assert converter.GuildChannelConverter._parse_from_url(f"https://discord.com/channels/{SHIFTED}/{SHIFTED}")
+
+
+@check("Webhooks: from_url con URL de Klang y url con dominio de Klang")
+async def _():
+    import aiohttp
+
+    token = "abc.DEF-ghi_123"
+    async with aiohttp.ClientSession() as session:
+        for url in (
+            f"https://api.klang.gg/api/webhooks/{SHIFTED}/{token}",
+            f"https://api.klang.gg/api/v10/webhooks/{SHIFTED}/{token}",
+        ):
+            hook = discord.Webhook.from_url(url, session=session)
+            assert hook.id == SHIFTED and hook.token == token
+            assert hook.url == f"https://api.klang.gg/api/v10/webhooks/{SHIFTED}/{token}", hook.url
+
+
+@check("Cortafuegos: bloquea Discord sin conectarse")
+async def _():
+    import aiohttp
+
+    from klang_dpy.firewall import is_blocked_host, is_installed
+
+    assert is_installed()
+    assert is_blocked_host("discord.com") and is_blocked_host("cdn.discordapp.com") and is_blocked_host("Gateway.Discord.GG.")
+    assert not is_blocked_host("api.klang.gg") and not is_blocked_host("notdiscord.com")
+    async with aiohttp.ClientSession() as session:
+        for call in (
+            lambda: session.get("https://discord.com/api/v10/gateway"),
+            lambda: session.ws_connect("wss://gateway.discord.gg/?v=10"),
+            lambda: session.get("https://cdn.discordapp.com/embed/avatars/0.png"),
+        ):
+            try:
+                async with call():
+                    pass
+            except klang_dpy.DiscordRequestBlocked:
+                continue
+            raise AssertionError("una petición a Discord no se bloqueó")
+
+
+@check("red-klang: argumentos del lanzador")
+def _():
+    from red_klang.launcher import build_argv
+
+    argv = build_argv(["klang", "--no-prompt"])
+    assert argv[:2] == ["klang", "--no-prompt"]
+    assert argv[2:] == ["--disable-privileged-intent", "presences", "--load-cogs", "klangcompat"], argv
+
+
+@check("red-klang: Red reconoce los argumentos añadidos")
+def _():
+    from redbot.core._cli import parse_cli_flags
+    from red_klang.launcher import build_argv
+
+    flags = parse_cli_flags(build_argv(["klang", "--no-prompt"]))
+    assert flags.instance_name == "klang"
+    assert flags.privileged_intents == {"presences": False}, flags.privileged_intents
+    assert flags.load_cogs == ["klangcompat"], flags.load_cogs
+
+
+@check("red-klang: la carpeta de cogs se registra y klangcompat se encuentra")
+def _():
+    import importlib.machinery
+
+    from redbot.core import _cog_manager
+    from red_klang.launcher import COGS_DIR, register_cog_path
+
+    register_cog_path()
+    register_cog_path()
+    assert _cog_manager._TEMP_PATHS.count(COGS_DIR) == 1
+    spec = importlib.machinery.PathFinder.find_spec("klangcompat", [str(COGS_DIR)])
+    assert spec is not None, "klangcompat no está en la carpeta de cogs"
+    assert (COGS_DIR / "klangcompat" / "info.json").is_file()
+
+
+@check("red-klang: el lanzador asegura KlangCompat en el primer arranque")
+def _():
+    from redbot.core.bot import Red
+    from red_klang.launcher import ensure_compat_cog
+
+    original = Red._pre_connect
+    ensure_compat_cog()
+    ensure_compat_cog()
+    assert getattr(Red._pre_connect, "_red_klang_patched", False)
+    assert Red._pre_connect.__wrapped__ is original
+
+
+@check("KlangCompat: motivos de bloqueo")
+def _():
+    from red_klang.cogs.klangcompat.klangcompat import unsupported_reason
+
+    def cmd(name, cog=None):
+        return SimpleNamespace(qualified_name=name, cog=SimpleNamespace(qualified_name=cog) if cog else None)
+
+    assert unsupported_reason(cmd("voicekick", "Mod"))
+    assert unsupported_reason(cmd("set bot avatar", "Core"))
+    assert unsupported_reason(cmd("play", "Audio"))
+    assert unsupported_reason(cmd("ban", "Mod")) is None
+    assert unsupported_reason(None) is None
+
+
+if "--network" in sys.argv:
+
+    @check("Red: GET /gateway de Klang (público, sin token)")
+    async def _():
+        import aiohttp
+
+        async with aiohttp.ClientSession() as session:
+            async with session.get(discord.http.Route("GET", "/gateway").url) as resp:
+                data = await resp.json()
+        assert resp.status == 200, resp.status
+        assert data["url"].startswith("wss://bot-gateway.klang.gg"), data
+
+    @check("Red: la página del enlace de instalación existe en Klang")
+    async def _():
+        import aiohttp
+
+        url = discord.utils.oauth_url(1323802873036800001)
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, allow_redirects=False) as resp:
+                status = resp.status
+        assert status == 200, f"{status} en {url}"
+
+
+failed = [r for r in RESULTS if not r[1]]
+for name, ok, detail in RESULTS:
+    print(f"[{'OK' if ok else 'FALLO'}] {name}")
+    if not ok:
+        print("       " + detail.replace("\n", "\n       "))
+print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} pruebas correctas")
+sys.exit(1 if failed else 0)

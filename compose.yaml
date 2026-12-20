@@ -1,0 +1,20 @@
+# Ejemplo para podman compose o docker compose.
+#
+#   1. Copia .env.example a .env y rellena RED_TOKEN, RED_OWNER y RED_PREFIX.
+#   2. podman compose up -d --build
+#
+# En el portal de Klang (Settings > Developers) activa los intents Members y
+# Message content del bot: Red los necesita.
+services:
+  red-klang:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.alpine
+    image: red-klang:alpine
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - red-klang-data:/data
+
+volumes:
+  red-klang-data:

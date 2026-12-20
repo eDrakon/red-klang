@@ -1,0 +1,12 @@
+{
+    "author": ["red-klang"],
+    "name": "KlangCompat",
+    "short": "Ajusta Red a lo que Klang soporta.",
+    "description": "Bloquea con un mensaje los comandos que no funcionan en Klang (voz, perfil del bot, actividades) y muestra el estado de la conexión con [p]klang info.",
+    "end_user_data_statement": "Este cog no guarda datos de usuarios.",
+    "min_bot_version": "3.5.25",
+    "hidden": true,
+    "disabled": false,
+    "type": "COG",
+    "tags": ["klang", "compatibility"]
+}
