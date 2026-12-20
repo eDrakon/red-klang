@@ -33,7 +33,10 @@ LABEL org.opencontainers.image.title="red-klang" \
 # git: Downloader instala cogs desde repositorios.
 # libstdc++: la necesitan algunas dependencias compiladas (rapidfuzz).
 # tini: reenvía las señales a Red para que se apague limpio.
-RUN apk add --no-cache git libstdc++ tini \
+# apk upgrade: recoge los parches de Alpine publicados después de la imagen
+# base, así cada reconstrucción sale con los fallos de seguridad corregidos.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache git libstdc++ tini \
     && addgroup -g 1000 red \
     && adduser -D -u 1000 -G red -h /home/red red \
     && mkdir -p /data \

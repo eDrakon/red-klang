@@ -1,0 +1,140 @@
+# Builds the container image, runs the smoke tests and scans it with Trivy.
+#
+# - Pull requests and pushes to main: build, test and scan only.
+# - A version tag (v*): also publishes ghcr.io/<owner>/red-klang:<version> and :latest.
+# - Every Monday (and on demand): rebuilds the latest release from scratch, so it picks up
+#   Alpine and Python security fixes, scans it again and republishes it.
+#
+# Trivy's findings go to the repository's Security tab (code scanning).
+name: Image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Choose what to build
+        id: target
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/red-klang"
+          tag=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          elif [[ "$GITHUB_EVENT_NAME" == "schedule" || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            tag="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+            if [[ -n "$tag" ]]; then
+              git checkout --quiet "$tag"
+            fi
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [[ -n "$tag" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "Building $tag, to be published as $image:${tag#v}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Building $GITHUB_REF (not published)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.alpine
+          load: true
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          tags: red-klang:ci
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.url=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.target.outputs.version || 'dev' }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Smoke tests
+        run: docker run --rm -v "$PWD/tests:/tests:ro" red-klang:ci python /tests/smoke_test.py
+
+      - name: Trivy scan (report for the Security tab)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: red-klang:ci
+          scanners: vuln,secret
+          format: sarif
+          output: trivy.sarif
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Trivy report
+        if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
+
+      - name: Trivy scan (summary in the log)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: red-klang:ci
+          scanners: vuln,secret
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+          skip-setup-trivy: true
+
+      # The image must never carry a secret: fail before publishing if Trivy finds one.
+      - name: Trivy secret check (blocks publishing)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: red-klang:ci
+          scanners: secret
+          format: table
+          exit-code: "1"
+          skip-setup-trivy: true
+
+      - name: Log in to GitHub Container Registry
+        if: steps.target.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
+        if: steps.target.outputs.publish == 'true'
+        env:
+          IMAGE: ${{ steps.target.outputs.image }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: |
+          for tag in "$VERSION" latest; do
+            docker tag red-klang:ci "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+          echo "Published $IMAGE:$VERSION and $IMAGE:latest" >> "$GITHUB_STEP_SUMMARY"

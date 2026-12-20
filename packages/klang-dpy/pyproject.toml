@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "klang-dpy"
-version = "0.1.0"
+version = "0.1.1"
 description = "Unofficial patches that let discord.py bots run on Klang (klang.gg)"
 readme = "README.md"
 license = "MIT"

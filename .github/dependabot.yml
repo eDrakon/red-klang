@@ -1,0 +1,12 @@
+# Keeps the GitHub Actions used by the workflows up to date.
+# The image itself is rebuilt every week by .github/workflows/image.yml, which picks up
+# Alpine and Python security fixes; Dependabot alerts cover the Python dependencies.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

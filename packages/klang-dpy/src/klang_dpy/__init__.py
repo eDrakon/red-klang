@@ -29,7 +29,7 @@ __all__ = (
     "__version__",
 )
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 #: Versiones de discord.py contra las que se escribieron los parches.
 TESTED_DISCORD_PY = ("2.7.1",)

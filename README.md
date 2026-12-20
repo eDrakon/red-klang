@@ -61,15 +61,23 @@ Each piece, in one sentence:
 
 ## Container image
 
+The image is published at `ghcr.io/edrakon/red-klang` (works with Docker or Podman):
+
 ```sh
 cp .env.example .env        # fill in RED_TOKEN, RED_OWNER and RED_PREFIX
-podman compose up -d --build
-podman compose logs -f
+podman run -d --name red-klang --env-file .env -v red-klang-data:/data ghcr.io/edrakon/red-klang:latest
 ```
 
-Or without compose:
+`latest` is the newest release; each version also has its own tag (`0.1.0`). The image is rebuilt
+every week from the latest release to pick up Alpine and Python security fixes, and scanned with
+[Trivy](https://trivy.dev). To update, pull it again and recreate the container: the data stays
+in the volume.
+
+To build it yourself instead:
 
 ```sh
+podman compose up -d --build
+# or, without compose:
 podman build -f docker/Dockerfile.alpine -t red-klang:alpine .
 podman run -d --name red-klang --env-file .env -v red-klang-data:/data red-klang:alpine
 ```
