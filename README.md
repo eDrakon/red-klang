@@ -41,6 +41,34 @@ nada. Si montas una carpeta del equipo en `/data`, tiene que poder escribir en e
 | `RED_OWNER` | Tu ID de Klang ("Copy ID" en la app) |
 | `RED_PREFIX` | Prefijos, separados por espacios |
 | `RED_INSTANCE` | Nombre de la instancia (por defecto `klang`) |
+| `KLANG_EMOJI_SHORTCODES` | `0` para no convertir `:emoji:` a Unicode (por si Klang empieza a dibujarlos) |
+| `KLANG_ALLOW_PRESENCES` | `1` para pedir presencias, solo si Klang llega a darlas a los bots |
+| `RED_KLANG_NO_COMPAT_COG` | `1` para no cargar `KlangCompat` |
+
+El enlace para añadir el bot a un servidor sale en los registros al arrancar (`Invite URL`) y con
+el comando `[p]invite`.
+
+## Qué funciona y qué no
+
+Probado en Klang con los cogs de Red `general`, `mod`, `admin`, `cleanup`, `customcom` y `alias`:
+comandos con prefijo, embeds, moderación, borrado de mensajes, comandos propios y alias, y
+enlaces de canales y mensajes de Klang (también los de la barra de direcciones de la app).
+
+Lo que Klang no permite, y cómo lo lleva red-klang:
+
+| Klang no… | Qué hace red-klang |
+|---|---|
+| deja usar voz a los bots | Bloquea con un mensaje los comandos de voz y el cog Audio |
+| deja cambiar el perfil del bot por la API | Bloquea `set bot avatar`, `banner` y `username`, y remite al portal |
+| aplica actividades (jugando, escuchando…) | Bloquea `set status playing` y similares. `online`, `idle`, `dnd` e `invisible` sí funcionan |
+| borra mensajes al banear | Bloquea `softban`, que solo expulsaría |
+| da presencias a los bots | `userinfo` y `serverinfo` dicen que el estado no está disponible, en vez de mostrar a todos desconectados |
+| dibuja los códigos `:emoji:` | Se envían convertidos a emoji Unicode |
+
+`[p]klang unsupported` lista todo lo bloqueado y `[p]klang info` muestra la configuración.
+
+Las imágenes de Klang (avatares, iconos) se sirven desde Cloudflare. En redes de España afectadas
+por los bloqueos de LaLiga pueden no cargar; no es un fallo del bot.
 
 ### Pruebas
 
