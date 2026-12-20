@@ -14,6 +14,49 @@ API de bots habla el mismo protocolo que la API v10 de Discord.
 | [`packages/red-klang`](packages/red-klang) | Red-DiscordBot en Klang: lanzador y cog `KlangCompat` | GPL v3 |
 | [`docker/`](docker) | Imagen Alpine de red-klang | GPL v3 |
 
+## Cómo funciona
+
+Klang habla el mismo protocolo que Discord, pero en otras direcciones. Red usa discord.py, y
+discord.py tiene las direcciones de Discord escritas dentro. red-klang no cambia el código de Red
+ni el de discord.py: al arrancar, antes de que Red se conecte, klang-dpy los ajusta en memoria.
+
+```mermaid
+flowchart TB
+    subgraph proceso["Proceso del bot (red-klang)"]
+        launcher["Lanzador red-klang<br/>1. aplica klang-dpy<br/>2. registra KlangCompat<br/>3. arranca Red"]
+        red["Red-DiscordBot<br/>con sus cogs"]
+        compat["Cog KlangCompat<br/>bloquea lo que Klang no soporta<br/>y oculta el estado sin presencias"]
+        dpy["discord.py"]
+        patches["klang-dpy<br/>direcciones de Klang, enlaces, IDs,<br/>emojis y enlace de instalación"]
+        firewall["Cortafuegos de klang-dpy"]
+        launcher --> red
+        red --- compat
+        red --> dpy
+        patches -. ajusta .-> dpy
+        dpy --> firewall
+    end
+    firewall -->|API, gateway e imágenes| klang["Klang<br/>api.klang.gg · bot-gateway.klang.gg<br/>media.klangcdn.com"]
+    firewall -.->|bloqueado: el token nunca sale hacia Discord| discord["Discord"]
+```
+
+Cada pieza, en una frase:
+
+- **[`launcher.py`](packages/red-klang/src/red_klang/launcher.py):** aplica los parches, añade los
+  argumentos que Klang necesita (sin el intent de presencias) y arranca Red. También asegura que
+  KlangCompat se cargue, incluso en el primer arranque.
+- **[`patches.py`](packages/klang-dpy/src/klang_dpy/patches.py):** cambia las direcciones de
+  Discord por las de Klang (API, gateway, imágenes, enlaces de mensajes, webhooks y el enlace para
+  añadir el bot) y hace que los comandos entiendan los enlaces de la app de Klang.
+- **[`firewall.py`](packages/klang-dpy/src/klang_dpy/firewall.py):** red de seguridad. Si algo se
+  quedara sin parchear e intentara hablar con Discord, la petición falla antes de salir.
+- **[`ids.py`](packages/klang-dpy/src/klang_dpy/ids.py):** Klang cuenta los IDs desde 2025 y
+  Discord desde 2015. Klang ya envía los IDs desplazados, pero los de la barra de direcciones de la
+  app no lo están: esto los convierte.
+- **[`shortcodes.py`](packages/klang-dpy/src/klang_dpy/shortcodes.py):** cambia `:emoji:` por el
+  emoji Unicode al enviar, porque Klang no dibuja los códigos.
+- **[KlangCompat](packages/red-klang/src/red_klang/cogs/klangcompat):** el cog que explica con un
+  mensaje por qué un comando no funciona en Klang, en vez de dejar que falle.
+
 ## Imagen de contenedor
 
 ```sh
@@ -86,6 +129,17 @@ podman run --rm -v ./tests:/tests:ro red-klang:alpine python /tests/smoke_test.p
 - **Cogs de terceros:** si un cog necesita una dependencia compilada sin paquete para musl
   (Pillow, numpy…), su instalación puede fallar en Alpine, porque la imagen final no lleva
   compiladores.
+
+## Cómo se ha hecho
+
+Este proyecto se ha desarrollado con ayuda de IA (Claude, de Anthropic): el código, las pruebas y
+esta documentación se escribieron conversando con ella. Las decisiones, las pruebas en Klang y la
+revisión son de la autora. Si encuentras algo raro, abre un issue.
+
+## Colaborar
+
+Los issues y las pull requests son bienvenidos: errores, cosas de Klang que no funcionan, o cogs
+de Red que hayas probado. Antes de proponer un cambio, pasa las pruebas (ver arriba).
 
 ## Antes de empezar
 
