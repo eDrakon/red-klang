@@ -1,65 +1,68 @@
 # red-klang
 
-> **No oficial.** No es un proyecto de Cog Creators (los autores de Red), de Klang ni de Discord.
-> Si algo falla en Klang, no pidas soporte en el servidor de Red.
+**English** · [Español](README.es.md)
 
-Arranca [Red-DiscordBot](https://github.com/Cog-Creators/Red-DiscordBot) conectado a
-[Klang](https://klang.gg), sin modificar Red: instala Red normal y añade una capa encima.
+> **Unofficial.** Not a project of Cog Creators (Red's authors), Klang or Discord.
+> If something breaks on Klang, please don't ask for support in Red's server.
 
-## Uso
+Starts [Red-DiscordBot](https://github.com/Cog-Creators/Red-DiscordBot) connected to
+[Klang](https://klang.gg), without modifying Red: install Red as usual and add a layer on top.
+
+## Usage
 
 ```sh
 pip install ./packages/klang-dpy ./packages/red-klang
-redbot-setup                                   # crea la instancia, como siempre
-red-klang <instancia> --owner <tu ID de Klang>
+redbot-setup                                   # create the instance, as usual
+red-klang <instance> --owner <your Klang ID>
 ```
 
-`red-klang` acepta los mismos argumentos que `redbot`. Además:
+`red-klang` takes the same arguments as `redbot`. On top of that it:
 
-1. aplica [klang-dpy](../klang-dpy) (direcciones de Klang y cortafuegos contra Discord);
-2. añade `--disable-privileged-intent presences`: Klang aún no tiene el intent de presencias y
-   cierra la conexión a quien lo pide;
-3. carga el cog **KlangCompat**.
+1. applies [klang-dpy](../klang-dpy) (Klang addresses and a firewall against Discord);
+2. adds `--disable-privileged-intent presences`: Klang doesn't have the presences intent yet and
+   closes the connection of anyone who asks for it;
+3. loads the **KlangCompat** cog.
 
-En el portal de desarrolladores de Klang hay que activar los intents **Members** y **Message
-content**.
+In Klang's developer portal, turn on the **Members** and **Message content** intents.
 
 ## KlangCompat
 
-Bloquea, con un mensaje que explica el motivo, lo que no puede funcionar en Klang. Esos comandos
-también desaparecen de la ayuda.
+Blocks what can't work on Klang, with a message explaining why. Those commands also disappear
+from the help.
 
-- El cog **Audio** y los comandos de voz (`voicekick`, `voiceban`, `voicemute`…): los bots de
-  Klang no pueden usar voz todavía.
-- `softban`: en Klang banear no borra mensajes.
-- `set bot avatar`, `set bot banner`, `set bot username`: se cambian en el portal de Klang.
-- `set status playing/listening/watching/…`: Klang ignora las actividades; `set status online`,
-  `idle`, `dnd` e `invisible` sí funcionan.
+- The **Audio** cog and voice commands (`voicekick`, `voiceban`, `voicemute`…): Klang bots can't
+  use voice yet.
+- `softban`: banning on Klang doesn't delete messages.
+- `set bot avatar`, `set bot banner`, `set bot username`: these are changed in Klang's portal.
+- `set status playing/listening/watching/…`: Klang ignores activities; `set status online`,
+  `idle`, `dnd` and `invisible` work.
 
-Comandos del dueño: `[p]klang info` (direcciones, intents, cortafuegos) y
-`[p]klang unsupported` (la lista de arriba).
+Also, since Klang doesn't give presences to bots, `userinfo` and `serverinfo` say status isn't
+available instead of showing everyone offline.
 
-## Variables de entorno
+Owner commands: `[p]klang info` (addresses, intents, firewall) and `[p]klang unsupported` (the list
+above). The messages are in Spanish for now.
 
-| Variable | Efecto |
+## Environment variables
+
+| Variable | Effect |
 |---|---|
-| `KLANG_ALLOW_PRESENCES=1` | No apaga el intent de presencias (para cuando Klang lo ofrezca) |
-| `RED_KLANG_NO_COMPAT_COG=1` | No carga KlangCompat automáticamente |
-| `KLANG_API_URL`, `KLANG_GATEWAY_URL`, `KLANG_CDN_URL`, `KLANG_APP_URL` | Otras direcciones de Klang |
+| `KLANG_ALLOW_PRESENCES=1` | Doesn't turn off the presences intent (for when Klang offers it) |
+| `RED_KLANG_NO_COMPAT_COG=1` | Doesn't load KlangCompat automatically |
+| `KLANG_API_URL`, `KLANG_GATEWAY_URL`, `KLANG_CDN_URL`, `KLANG_APP_URL` | Other Klang addresses |
 
-## Límites conocidos
+## Known limits
 
-- **Servidores de más de 250 miembros:** Klang acepta la petición de la lista de miembros pero
-  aún no la responde, así que la caché de miembros queda incompleta, y discord.py espera unos
-  segundos por cada servidor así al arrancar.
-- **Banear por ID** a alguien que no está en el servidor (`ban` con un ID, `massban`) falla:
-  Klang solo deja banear a miembros.
-- **Mensajes directos:** solo con personas que comparten servidor con el bot y aceptan DMs.
-- **Datos:** los IDs de Klang no son los de Discord; una instancia de Red usada en Discord no se
-  puede pasar a Klang.
-- **Cogs de terceros** que usan voz, presencias, invitaciones, foros o la lista de quién
-  reaccionó no funcionarán.
+- **Servers with more than 250 members:** Klang accepts the member list request but doesn't
+  answer it yet, so the member cache stays incomplete, and discord.py waits a few seconds for each
+  such server at startup.
+- **Banning by ID** someone who isn't in the server (`ban` with an ID, `massban`) fails: Klang only
+  lets you ban members.
+- **Direct messages:** only with people who share a server with the bot and accept DMs.
+- **Data:** Klang IDs aren't Discord's; a Red instance used on Discord can't be moved to Klang.
+- **Third-party cogs** that use voice, presences, invites, forums or the list of who reacted won't
+  work.
 
-## Licencia
+## License
 
-GPL v3, como Red.
+GPL v3, like Red.

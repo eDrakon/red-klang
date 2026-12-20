@@ -1,76 +1,77 @@
 # klang-dpy
 
-> **No oficial.** No es un proyecto de Discord, de Klang ni de los autores de discord.py.
+**English** · [Español](README.es.md)
 
-Parches para que un bot hecho con [discord.py](https://github.com/Rapptz/discord.py) funcione en
-[Klang](https://klang.gg). Klang habla el mismo protocolo que la API v10 de Discord
-([documentación](https://docs.klang.gg/bots/)), así que basta con cambiar las direcciones que
-discord.py lleva escritas en su código.
+> **Unofficial.** Not a project of Discord, Klang or the discord.py authors.
 
-## Uso
+Patches that let a bot built with [discord.py](https://github.com/Rapptz/discord.py) run on
+[Klang](https://klang.gg). Klang speaks the same protocol as Discord's API v10
+([docs](https://docs.klang.gg/bots/)), so it's enough to change the addresses discord.py has
+written into its code.
+
+## Usage
 
 ```python
 import klang_dpy
-klang_dpy.apply()  # antes de crear el cliente
+klang_dpy.apply()  # before creating the client
 
 import discord
 
 client = discord.Client(intents=discord.Intents.default())
-client.run("TOKEN_DE_KLANG")
+client.run("KLANG_TOKEN")
 ```
 
-## Qué cambia
+## What changes
 
-| Qué | Antes | Después |
+| What | Before | After |
 |---|---|---|
-| API REST | `discord.com/api/v10` | `api.klang.gg/api/v10` |
+| REST API | `discord.com/api/v10` | `api.klang.gg/api/v10` |
 | Gateway | `gateway.discord.gg` | `bot-gateway.klang.gg` |
-| Imágenes (avatares, iconos, emojis) | `cdn.discordapp.com` | `media.klangcdn.com` |
-| `jump_url` de mensajes, canales e hilos | `discord.com/channels/…` | `app.klang.gg/channels/…` |
-| `discord.utils.oauth_url()` | `discord.com/oauth2/authorize` | `app.klang.gg/oauth2/authorize` (el enlace de instalación del portal) |
+| Images (avatars, icons, emojis) | `cdn.discordapp.com` | `media.klangcdn.com` |
+| `jump_url` of messages, channels and threads | `discord.com/channels/…` | `app.klang.gg/channels/…` |
+| `discord.utils.oauth_url()` | `discord.com/oauth2/authorize` | `app.klang.gg/oauth2/authorize` (the portal's install link) |
 | `Webhook.url` | `discord.com/api/webhooks/…` | `api.klang.gg/api/v10/webhooks/…` |
-| `Webhook.from_url()` | Solo URLs de Discord | También URLs de Klang |
-| Conversores de mensajes y canales | Solo enlaces de Discord | También enlaces de `app.klang.gg`, con el ID que ve el bot o el de la barra de direcciones |
-| Códigos de emoji en lo que se envía | `:game_die:` (Klang lo muestra como texto) | 🎲 |
+| `Webhook.from_url()` | Discord URLs only | Klang URLs too |
+| Message and channel converters | Discord links only | `app.klang.gg` links too, with the ID the bot sees or the one in the address bar |
+| Emoji codes in what's sent | `:game_die:` (Klang shows it as text) | 🎲 |
 
-## Códigos de emoji
+## Emoji codes
 
-El cliente de Discord dibuja los códigos `:nombre:` como emoji, y muchos bots cuentan con ello.
-Klang los muestra como texto, así que `apply()` los cambia por el emoji Unicode en el texto y los
-embeds de todo lo que se envía (mensajes, ediciones, webhooks e interacciones). No toca los bloques
-de código, el código en línea, lo que va entre `<>` (menciones, emojis propios, marcas de tiempo)
-ni las URLs.
+Discord's client renders `:name:` codes as emoji, and many bots rely on it. Klang shows them as
+text, so `apply()` replaces them with the Unicode emoji in the text and embeds of everything that's
+sent (messages, edits, webhooks and interactions). It leaves code blocks, inline code, anything
+inside `<>` (mentions, custom emojis, timestamps) and URLs alone.
 
-Si Klang empieza a dibujarlos, se apaga sin tocar código con `KLANG_EMOJI_SHORTCODES=0`, o con
-`klang_dpy.apply(shortcodes=False)`.
+If Klang starts rendering them, turn it off without touching code with `KLANG_EMOJI_SHORTCODES=0`,
+or with `klang_dpy.apply(shortcodes=False)`.
 
-## Cortafuegos
+## Firewall
 
-`apply()` también bloquea cualquier petición a un dominio de Discord (`discord.com`,
-`discord.gg`, `discordapp.com`, `discordapp.net`…) hecha con `aiohttp` o `requests`. Si algo se
-quedara sin parchear, la petición falla con `klang_dpy.DiscordRequestBlocked` en vez de llevar el
-token de Klang a Discord. El registro dice el dominio, nunca la URL entera, porque la de un
-webhook contiene su token.
+`apply()` also blocks any request to a Discord domain (`discord.com`, `discord.gg`,
+`discordapp.com`, `discordapp.net`…) made with `aiohttp` or `requests`. If something were left
+unpatched, the request fails with `klang_dpy.DiscordRequestBlocked` instead of carrying the Klang
+token to Discord. The log shows the domain, never the full URL, because a webhook's URL contains
+its token.
 
-Se puede desactivar con `klang_dpy.apply(firewall=False)`, pero no es recomendable.
+It can be turned off with `klang_dpy.apply(firewall=False)`, but that's not recommended.
 
-## Configuración
+## Configuration
 
-Las direcciones se pueden cambiar con variables de entorno, por ejemplo para un entorno de
-pruebas: `KLANG_API_URL`, `KLANG_GATEWAY_URL`, `KLANG_CDN_URL`, `KLANG_APP_URL`. También se
-puede pasar un `klang_dpy.KlangConfig` a `apply()`.
+The addresses can be changed with environment variables, for example for a test environment:
+`KLANG_API_URL`, `KLANG_GATEWAY_URL`, `KLANG_CDN_URL`, `KLANG_APP_URL`. You can also pass a
+`klang_dpy.KlangConfig` to `apply()`.
 
-## Límites
+## Limits
 
-- Los parches se escribieron contra **discord.py 2.7.1**. Si una versión cambia algo de lo que
-  tocan, `apply()` falla al arrancar en vez de dejar una dirección sin cambiar.
-- Afectan a todo el proceso: no se puede tener un cliente en Discord y otro en Klang en el mismo
-  proceso.
-- No cambian `Invite.url` (`discord.gg/…`): la documentación de Klang no dice el formato de sus
-  invitaciones.
-- Lo que Klang no tiene (voz, presencias, foros…) sigue sin funcionar. Ver la
-  [tabla de compatibilidad](https://docs.klang.gg/bots/compatibility/).
+- The patches were written against **discord.py 2.7.1**. If a version changes something they
+  touch, `apply()` fails at startup instead of leaving an address unchanged.
+- They affect the whole process: you can't have one client on Discord and another on Klang in the
+  same process.
+- They don't change `Invite.url` (`discord.gg/…`): Klang's docs don't give the format of its
+  invites.
+- What Klang doesn't have (voice, presences, forums…) still doesn't work. See the
+  [compatibility table](https://docs.klang.gg/bots/compatibility/).
 
-## Licencia
+## License
 
 MIT.

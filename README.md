@@ -1,148 +1,154 @@
-# Red para Klang (no oficial)
+# Red for Klang (unofficial)
 
-Herramientas para usar bots de Python en [Klang](https://klang.gg), una plataforma de chat cuya
-API de bots habla el mismo protocolo que la API v10 de Discord.
+**English** · [Español](README.es.md)
 
-> **No oficial.** Este proyecto no es de Discord, de Klang, de Cog Creators (Red) ni de los autores
-> de discord.py, y ninguno lo respalda. No usa marcas ni logotipos de ninguno de ellos.
+Tools to run Python bots on [Klang](https://klang.gg), a chat platform whose bot API speaks the
+same protocol as Discord's API v10.
 
-## Qué hay
+> **Unofficial.** This project is not made or endorsed by Discord, Klang, Cog Creators (Red) or
+> the discord.py authors. It uses none of their trademarks or logos.
 
-| Carpeta | Qué es | Licencia |
+## What's here
+
+| Folder | What it is | License |
 |---|---|---|
-| [`packages/klang-dpy`](packages/klang-dpy) | Parches para que cualquier bot de discord.py hable con Klang, con un cortafuegos que impide hablar con Discord | MIT |
-| [`packages/red-klang`](packages/red-klang) | Red-DiscordBot en Klang: lanzador y cog `KlangCompat` | GPL v3 |
-| [`docker/`](docker) | Imagen Alpine de red-klang | GPL v3 |
+| [`packages/klang-dpy`](packages/klang-dpy) | Patches that let any discord.py bot talk to Klang, with a firewall that stops it from talking to Discord | MIT |
+| [`packages/red-klang`](packages/red-klang) | Red-DiscordBot on Klang: a launcher and the `KlangCompat` cog | GPL v3 |
+| [`docker/`](docker) | Alpine image for red-klang | GPL v3 |
 
-## Cómo funciona
+## How it works
 
-Klang habla el mismo protocolo que Discord, pero en otras direcciones. Red usa discord.py, y
-discord.py tiene las direcciones de Discord escritas dentro. red-klang no cambia el código de Red
-ni el de discord.py: al arrancar, antes de que Red se conecte, klang-dpy los ajusta en memoria.
+Klang speaks the same protocol as Discord, at different addresses. Red uses discord.py, and
+discord.py has Discord's addresses written into it. red-klang changes neither Red's code nor
+discord.py's: at startup, before Red connects, klang-dpy adjusts them in memory.
 
 ```mermaid
 flowchart TB
-    subgraph proceso["Proceso del bot (red-klang)"]
-        launcher["Lanzador red-klang<br/>1. aplica klang-dpy<br/>2. registra KlangCompat<br/>3. arranca Red"]
-        red["Red-DiscordBot<br/>con sus cogs"]
-        compat["Cog KlangCompat<br/>bloquea lo que Klang no soporta<br/>y oculta el estado sin presencias"]
+    subgraph process["Bot process (red-klang)"]
+        launcher["red-klang launcher<br/>1. applies klang-dpy<br/>2. registers KlangCompat<br/>3. starts Red"]
+        red["Red-DiscordBot<br/>with its cogs"]
+        compat["KlangCompat cog<br/>blocks what Klang doesn't support<br/>and hides status without presences"]
         dpy["discord.py"]
-        patches["klang-dpy<br/>direcciones de Klang, enlaces, IDs,<br/>emojis y enlace de instalación"]
-        firewall["Cortafuegos de klang-dpy"]
+        patches["klang-dpy<br/>Klang addresses, links, IDs,<br/>emojis and install link"]
+        firewall["klang-dpy firewall"]
         launcher --> red
         red --- compat
         red --> dpy
-        patches -. ajusta .-> dpy
+        patches -. adjusts .-> dpy
         dpy --> firewall
     end
-    firewall -->|API, gateway e imágenes| klang["Klang<br/>api.klang.gg · bot-gateway.klang.gg<br/>media.klangcdn.com"]
-    firewall -.->|bloqueado: el token nunca sale hacia Discord| discord["Discord"]
+    firewall -->|API, gateway and images| klang["Klang<br/>api.klang.gg · bot-gateway.klang.gg<br/>media.klangcdn.com"]
+    firewall -.->|blocked: the token never goes to Discord| discord["Discord"]
 ```
 
-Cada pieza, en una frase:
+Each piece, in one sentence:
 
-- **[`launcher.py`](packages/red-klang/src/red_klang/launcher.py):** aplica los parches, añade los
-  argumentos que Klang necesita (sin el intent de presencias) y arranca Red. También asegura que
-  KlangCompat se cargue, incluso en el primer arranque.
-- **[`patches.py`](packages/klang-dpy/src/klang_dpy/patches.py):** cambia las direcciones de
-  Discord por las de Klang (API, gateway, imágenes, enlaces de mensajes, webhooks y el enlace para
-  añadir el bot) y hace que los comandos entiendan los enlaces de la app de Klang.
-- **[`firewall.py`](packages/klang-dpy/src/klang_dpy/firewall.py):** red de seguridad. Si algo se
-  quedara sin parchear e intentara hablar con Discord, la petición falla antes de salir.
-- **[`ids.py`](packages/klang-dpy/src/klang_dpy/ids.py):** Klang cuenta los IDs desde 2025 y
-  Discord desde 2015. Klang ya envía los IDs desplazados, pero los de la barra de direcciones de la
-  app no lo están: esto los convierte.
-- **[`shortcodes.py`](packages/klang-dpy/src/klang_dpy/shortcodes.py):** cambia `:emoji:` por el
-  emoji Unicode al enviar, porque Klang no dibuja los códigos.
-- **[KlangCompat](packages/red-klang/src/red_klang/cogs/klangcompat):** el cog que explica con un
-  mensaje por qué un comando no funciona en Klang, en vez de dejar que falle.
+- **[`launcher.py`](packages/red-klang/src/red_klang/launcher.py):** applies the patches, adds the
+  arguments Klang needs (without the presences intent) and starts Red. It also makes sure
+  KlangCompat is loaded, even on the first run.
+- **[`patches.py`](packages/klang-dpy/src/klang_dpy/patches.py):** swaps Discord's addresses for
+  Klang's (API, gateway, images, message links, webhooks and the link to add the bot) and makes
+  commands understand links from the Klang app.
+- **[`firewall.py`](packages/klang-dpy/src/klang_dpy/firewall.py):** a safety net. If something
+  were left unpatched and tried to reach Discord, the request fails before it leaves.
+- **[`ids.py`](packages/klang-dpy/src/klang_dpy/ids.py):** Klang counts IDs from 2025 and Discord
+  from 2015. Klang already sends shifted IDs, but the ones in the app's address bar aren't: this
+  converts them.
+- **[`shortcodes.py`](packages/klang-dpy/src/klang_dpy/shortcodes.py):** turns `:emoji:` into the
+  Unicode emoji when sending, because Klang doesn't render the codes.
+- **[KlangCompat](packages/red-klang/src/red_klang/cogs/klangcompat):** the cog that explains with
+  a message why a command doesn't work on Klang, instead of letting it fail.
 
-## Imagen de contenedor
+## Container image
 
 ```sh
-cp .env.example .env        # rellena RED_TOKEN, RED_OWNER y RED_PREFIX
+cp .env.example .env        # fill in RED_TOKEN, RED_OWNER and RED_PREFIX
 podman compose up -d --build
 podman compose logs -f
 ```
 
-O sin compose:
+Or without compose:
 
 ```sh
 podman build -f docker/Dockerfile.alpine -t red-klang:alpine .
 podman run -d --name red-klang --env-file .env -v red-klang-data:/data red-klang:alpine
 ```
 
-La primera vez, el contenedor crea la instancia de Red en el volumen `/data`. Las siguientes,
-arranca con lo que ya hay. Para entrar en el contenedor: `podman exec -it red-klang sh`.
+On the first run, the container creates the Red instance in the `/data` volume. After that, it
+starts with what's there. To get a shell in the container: `podman exec -it red-klang sh`.
 
-El contenedor corre como el usuario `red` (UID 1000). Con un volumen con nombre no hay que hacer
-nada. Si montas una carpeta del equipo en `/data`, tiene que poder escribir en ella ese usuario.
+The container runs as the `red` user (UID 1000). With a named volume there's nothing to do. If you
+mount a host folder at `/data`, that user must be able to write to it.
 
-| Variable | Para qué |
+| Variable | What it's for |
 |---|---|
-| `RED_TOKEN` | Token del bot, del portal de desarrolladores de Klang |
-| `RED_OWNER` | Tu ID de Klang ("Copy ID" en la app) |
-| `RED_PREFIX` | Prefijos, separados por espacios |
-| `RED_INSTANCE` | Nombre de la instancia (por defecto `klang`) |
-| `KLANG_EMOJI_SHORTCODES` | `0` para no convertir `:emoji:` a Unicode (por si Klang empieza a dibujarlos) |
-| `KLANG_ALLOW_PRESENCES` | `1` para pedir presencias, solo si Klang llega a darlas a los bots |
-| `RED_KLANG_NO_COMPAT_COG` | `1` para no cargar `KlangCompat` |
+| `RED_TOKEN` | The bot token, from Klang's developer portal |
+| `RED_OWNER` | Your Klang ID ("Copy ID" in the app) |
+| `RED_PREFIX` | Prefixes, separated by spaces |
+| `RED_INSTANCE` | Instance name (default `klang`) |
+| `KLANG_EMOJI_SHORTCODES` | `0` to stop converting `:emoji:` to Unicode (in case Klang starts rendering them) |
+| `KLANG_ALLOW_PRESENCES` | `1` to request presences, only if Klang ever gives them to bots |
+| `RED_KLANG_NO_COMPAT_COG` | `1` to not load `KlangCompat` |
 
-El enlace para añadir el bot a un servidor sale en los registros al arrancar (`Invite URL`) y con
-el comando `[p]invite`.
+The link to add the bot to a server is printed in the logs at startup (`Invite URL`) and by the
+`[p]invite` command.
 
-## Qué funciona y qué no
+## What works and what doesn't
 
-Probado en Klang con los cogs de Red `general`, `mod`, `admin`, `cleanup`, `customcom` y `alias`:
-comandos con prefijo, embeds, moderación, borrado de mensajes, comandos propios y alias, y
-enlaces de canales y mensajes de Klang (también los de la barra de direcciones de la app).
+Tested on Klang with Red's `general`, `mod`, `admin`, `cleanup`, `customcom` and `alias` cogs:
+prefix commands, embeds, moderation, message cleanup, custom commands and aliases, and Klang
+channel and message links (including the ones in the app's address bar).
 
-Lo que Klang no permite, y cómo lo lleva red-klang:
+What Klang doesn't allow, and how red-klang handles it:
 
-| Klang no… | Qué hace red-klang |
+| Klang doesn't… | What red-klang does |
 |---|---|
-| deja usar voz a los bots | Bloquea con un mensaje los comandos de voz y el cog Audio |
-| deja cambiar el perfil del bot por la API | Bloquea `set bot avatar`, `banner` y `username`, y remite al portal |
-| aplica actividades (jugando, escuchando…) | Bloquea `set status playing` y similares. `online`, `idle`, `dnd` e `invisible` sí funcionan |
-| borra mensajes al banear | Bloquea `softban`, que solo expulsaría |
-| da presencias a los bots | `userinfo` y `serverinfo` dicen que el estado no está disponible, en vez de mostrar a todos desconectados |
-| dibuja los códigos `:emoji:` | Se envían convertidos a emoji Unicode |
+| let bots use voice | Blocks voice commands and the Audio cog with a message |
+| let a bot change its profile through the API | Blocks `set bot avatar`, `banner` and `username`, and points to the portal |
+| apply activities (playing, listening…) | Blocks `set status playing` and similar. `online`, `idle`, `dnd` and `invisible` work |
+| delete messages when banning | Blocks `softban`, which would only kick |
+| give presences to bots | `userinfo` and `serverinfo` say status isn't available, instead of showing everyone offline |
+| render `:emoji:` codes | They're sent converted to Unicode emoji |
 
-`[p]klang unsupported` lista todo lo bloqueado y `[p]klang info` muestra la configuración.
+`[p]klang unsupported` lists everything that's blocked and `[p]klang info` shows the configuration.
 
-Las imágenes de Klang (avatares, iconos) se sirven desde Cloudflare. En redes de España afectadas
-por los bloqueos de LaLiga pueden no cargar; no es un fallo del bot.
+The messages KlangCompat shows are in Spanish for now.
 
-### Pruebas
+Klang's images (avatars, icons) are served through Cloudflare. On networks in Spain affected by
+LaLiga's blocks they may not load; that's not a bug in the bot.
 
-Comprueban los parches, el cortafuegos y el cog sin token. Con `--network` también consultan
-dos endpoints públicos de Klang:
+### Tests
+
+They check the patches, the firewall and the cog without a token. With `--network` they also query
+two public Klang endpoints:
 
 ```sh
 podman run --rm -v ./tests:/tests:ro red-klang:alpine python /tests/smoke_test.py --network
 ```
 
-### Sobre Alpine
+### About Alpine
 
-- La imagen usa Python 3.11, el más reciente que admite Red 3.5.
-- No lleva Java ni Lavalink: en Klang los bots todavía no pueden usar voz.
-- **Cogs de terceros:** si un cog necesita una dependencia compilada sin paquete para musl
-  (Pillow, numpy…), su instalación puede fallar en Alpine, porque la imagen final no lleva
-  compiladores.
+- The image uses Python 3.11, the newest Red 3.5 supports.
+- It ships without Java or Lavalink: Klang bots can't use voice yet.
+- **Third-party cogs:** if a cog needs a compiled dependency with no musl package (Pillow,
+  numpy…), installing it may fail on Alpine, because the final image has no compilers.
 
-## Cómo se ha hecho
+## How it was made
 
-Este proyecto se ha desarrollado con ayuda de IA (Claude, de Anthropic): el código, las pruebas y
-esta documentación se escribieron conversando con ella. Las decisiones, las pruebas en Klang y la
-revisión son de la autora. Si encuentras algo raro, abre un issue.
+This project was built with the help of AI (Claude, by Anthropic): the code, the tests and this
+documentation were written in conversation with it. The decisions, the testing on Klang and the
+review are the author's. If you find something odd, please open an issue.
 
-## Colaborar
+## Contributing
 
-Los issues y las pull requests son bienvenidos: errores, cosas de Klang que no funcionan, o cogs
-de Red que hayas probado. Antes de proponer un cambio, pasa las pruebas (ver arriba).
+Issues and pull requests are welcome: bugs, Klang features that don't work, or Red cogs you've
+tried. Before proposing a change, run the tests (see above). Issues in English or Spanish are fine.
 
-## Antes de empezar
+## Before you start
 
-Los bots de Klang están en beta cerrada: hace falta pedir acceso en
-[app.klang.gg/developers](https://app.klang.gg/developers). Hasta que Klang verifica un bot, puede
-estar en 100 servidores como máximo.
+Klang bots are in a closed beta: you need to request access at
+[app.klang.gg/developers](https://app.klang.gg/developers). Until Klang verifies a bot, it can be
+in at most 100 servers.
+
+Klang's bot API is still in development and may change. If an update breaks something, please
+open an issue.
