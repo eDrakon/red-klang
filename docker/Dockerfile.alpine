@@ -19,8 +19,17 @@ ENV PIP_NO_CACHE_DIR=1 \
 RUN python -m venv /opt/red \
     && pip install --upgrade pip setuptools wheel
 
+# Red 3.5.26 fija versiones exactas de estos cuatro paquetes que tienen fallos de
+# seguridad ya corregidos. Se suben solo en la imagen, así que `pip check` se queja
+# de que no son las que pide Red. Cuando Red pida versiones corregidas, esta lista
+# sobra: quítala.
 COPY packages/ /src/packages/
 RUN pip install /src/packages/klang-dpy /src/packages/red-klang \
+    && pip install --upgrade \
+        "aiohttp>=3.14.5,<4" \
+        "filelock>=4.7.0,<5" \
+        "Markdown>=3.11.4,<4" \
+        "Pygments>=2.21.0,<3" \
     && find /opt/red -name '__pycache__' -type d -prune -exec rm -rf {} +
 
 # redbot-update: en la imagen no sirve (ver el script), y el binario de Go que
@@ -41,10 +50,10 @@ LABEL org.opencontainers.image.title="red-klang" \
 # apk upgrade: recoge los parches de Alpine publicados después de la imagen
 # base, así cada reconstrucción sale con los fallos de seguridad corregidos.
 # pip uninstall: el Python de la imagen base trae setuptools, con copias
-# viejas de jaraco.context y wheel que tienen fallos de seguridad. Red no lo
-# usa: tiene el suyo en /opt/red.
+# viejas de jaraco.context y wheel que tienen fallos de seguridad, y un pip
+# viejo, que también los tiene. Red no los usa: tiene los suyos en /opt/red.
 RUN apk upgrade --no-cache \
-    && python -m pip uninstall --yes --no-cache-dir --disable-pip-version-check --root-user-action=ignore setuptools wheel \
+    && python -m pip uninstall --yes --no-cache-dir --disable-pip-version-check --root-user-action=ignore setuptools wheel pip \
     && apk add --no-cache git libstdc++ tini \
     && addgroup -g 1000 red \
     && adduser -D -u 1000 -G red -h /home/red red \
