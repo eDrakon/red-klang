@@ -37,8 +37,12 @@ from the help.
 - `set status playing/listening/watching/…`: Klang ignores activities; `set status online`,
   `idle`, `dnd` and `invisible` work.
 
-Also, since Klang doesn't give presences to bots, `userinfo` and `serverinfo` say status isn't
-available instead of showing everyone offline.
+Also, since Klang doesn't give presences to bots, `userinfo` says status isn't available instead of
+showing everyone offline. `serverinfo` shows how many people are online, taken from Klang's API
+(Klang refreshes it every minute); if that request fails, it shows only the member count.
+
+`[p]info` gets a line with the red-klang version and a link to this repository. Red's credits stay
+as they are.
 
 Owner commands: `[p]klang info` (addresses, intents, firewall) and `[p]klang unsupported` (the list
 above). The messages are in Spanish for now.

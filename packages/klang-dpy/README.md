@@ -33,6 +33,7 @@ client.run("KLANG_TOKEN")
 | `Webhook.url` | `discord.com/api/webhooks/…` | `api.klang.gg/api/v10/webhooks/…` |
 | `Webhook.from_url()` | Discord URLs only | Klang URLs too |
 | Message and channel converters | Discord links only | `app.klang.gg` links too, with the ID the bot sees or the one in the address bar |
+| `with_counts` in `fetch_guild()` and `fetch_guilds()` | `1` / `0` (Klang rejects it) | `true` / `false` |
 | Emoji codes in what's sent | `:game_die:` (Klang shows it as text) | 🎲 |
 
 ## Emoji codes

@@ -258,6 +258,31 @@ def _patch_webhooks(config: KlangConfig) -> None:
         setattr(cls, "from_url", classmethod(make(original)))
 
 
+def _patch_with_counts() -> None:
+    """Manda ``with_counts`` como ``true``/``false``.
+
+    discord.py lo manda como ``1``/``0``, que Discord acepta y Klang rechaza
+    con un 400: sin esto fallan ``fetch_guild()`` y ``fetch_guilds()``.
+    """
+    import discord.http
+
+    client = discord.http.HTTPClient
+    original = client.__dict__.get("request")
+    _require(inspect.iscoroutinefunction(original), "HTTPClient.request")
+    if getattr(original, _MARKER, False):
+        return
+
+    @functools.wraps(original)
+    async def request(self: Any, *args: Any, **kwargs: Any) -> Any:
+        params = kwargs.get("params")
+        if isinstance(params, dict) and isinstance(params.get("with_counts"), int):
+            kwargs["params"] = {**params, "with_counts": "true" if params["with_counts"] else "false"}
+        return await original(self, *args, **kwargs)
+
+    setattr(request, _MARKER, True)
+    client.request = request
+
+
 def _patch_shortcodes() -> None:
     """Convierte ``:nombre:`` en emoji Unicode en todo lo que se envía.
 
@@ -369,6 +394,7 @@ def apply(
     _patch_oauth_url(config)
     _patch_converters(config)
     _patch_webhooks(config)
+    _patch_with_counts()
     if shortcodes is None:
         import os
 

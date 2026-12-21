@@ -3,7 +3,8 @@
 Klang no da presencias a los bots, así que ``!userinfo`` diría «Chilling in
 offline status» de cualquiera y ``!serverinfo`` contaría 0 personas en línea.
 Estas funciones retocan esos embeds para que no digan algo falso: quitan el
-estado y el recuento de conectados, y dejan el resto como está.
+estado de cada persona, ponen el recuento de conectados que da la API de Klang
+(o lo quitan si no se sabe) y dejan el resto como está.
 
 Se comparan los textos que pone Red pasándolos por el traductor de cada cog,
 así que funcionan con cualquier idioma configurado en Red.
@@ -11,6 +12,7 @@ así que funcionan con cualquier idioma configurado en Red.
 
 from __future__ import annotations
 
+import re
 from typing import Callable, Optional
 
 import discord
@@ -60,8 +62,12 @@ def fix_userinfo(embed: discord.Embed, tr: Translator, locale: str) -> bool:
     return changed
 
 
-def fix_serverinfo(embed: discord.Embed, tr: Translator, locale: str) -> bool:
-    """Cambia «Users online: 0/N» por el número de miembros. Devuelve si cambió algo."""
+def fix_serverinfo(embed: discord.Embed, tr: Translator, locale: str, online: Optional[str] = None) -> bool:
+    """Corrige «Users online: 0/N». Devuelve si cambió algo.
+
+    Con ``online`` (el recuento de Klang, ya con formato) pone ese número. Sin
+    él, deja solo el número de miembros.
+    """
     texts = _texts(locale)
     users_online = tr("Users online")
     members_title = tr("Members:")
@@ -70,13 +76,23 @@ def fix_serverinfo(embed: discord.Embed, tr: Translator, locale: str) -> bool:
     for index, field in enumerate(embed.fields):
         value = field.value or ""
         if field.name == users_online and "/" in value:
-            # Vista corta: «0/2» → «2».
-            embed.set_field_at(index, name=texts["members"], value=value.split("/", 1)[1], inline=field.inline)
+            # Vista corta: «0/2» → «1/2», o «2» si no hay recuento.
+            total = value.split("/", 1)[1]
+            if online is not None:
+                embed.set_field_at(index, name=field.name, value=f"{online}/{total}", inline=field.inline)
+            else:
+                embed.set_field_at(index, name=texts["members"], value=total, inline=field.inline)
             changed = True
         elif field.name == members_title:
-            # Vista detallada: se queda solo la línea de personas y bots.
-            kept = [line for line in value.split("\n") if humans_label and humans_label in line]
+            # Vista detallada: el total en línea, si se sabe, y la línea de personas
+            # y bots. El desglose por estado (verde, naranja…) no se puede saber.
+            lines = value.split("\n")
+            kept = [line for line in lines if humans_label and humans_label in line]
             if kept:
+                if online is not None:
+                    total_line, found = re.subn(r"\*\*[^*/]*/", lambda _: f"**{online}/", lines[0], count=1)
+                    if found:
+                        kept.insert(0, total_line)
                 embed.set_field_at(index, name=field.name, value="\n".join(kept), inline=field.inline)
                 changed = True
     return changed

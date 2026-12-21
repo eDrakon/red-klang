@@ -8,11 +8,13 @@ Fuente de cada motivo: https://docs.klang.gg/bots/compatibility/
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import logging
 import sys
 from typing import Any, Callable, Dict, Optional
 
+import aiohttp
 import discord
 import klang_dpy
 from klang_dpy import firewall
@@ -20,19 +22,22 @@ from redbot.core import commands
 from redbot.core.bot import Red
 from redbot.core.commands.context import Context
 from redbot.core.i18n import get_locale
-from redbot.core.utils.chat_formatting import box, pagify
+from redbot.core.utils.chat_formatting import box, humanize_number, pagify
 
+from . import about
 from .presence import fix_serverinfo, fix_userinfo
 
 log = logging.getLogger("red.klang.compat")
 
-#: Comandos de Red cuyo embed habla del estado de la gente, con el módulo
-#: donde están definidos (para no tocar comandos de otros cogs con el mismo
-#: nombre) y la función que lo retoca.
-PRESENCE_FIXES: Dict[str, tuple] = {
-    "userinfo": ("redbot.cogs.mod.names", fix_userinfo),
-    "serverinfo": ("redbot.cogs.general.general", fix_serverinfo),
+#: Comandos de Red cuya respuesta se retoca, con el módulo donde están
+#: definidos (para no tocar comandos de otros cogs con el mismo nombre).
+ADJUSTED_COMMANDS: Dict[str, str] = {
+    "info": "redbot.core.core_commands",
+    "userinfo": "redbot.cogs.mod.names",
+    "serverinfo": "redbot.cogs.general.general",
 }
+#: Segundos que `serverinfo` espera el recuento de gente en línea.
+ONLINE_COUNT_TIMEOUT = 5
 _SEND_MARKER = "_klangcompat_send"
 
 _VOICE = "Los bots de Klang todavía no pueden usar canales de voz."
@@ -84,23 +89,51 @@ def unsupported_reason(command: Optional[commands.Command]) -> Optional[str]:
     return reason
 
 
-def _fix_presence_embed(ctx: Context, embed: discord.Embed) -> None:
+async def _online_count(ctx: Context) -> Optional[str]:
+    """Cuánta gente hay en línea en el servidor, según Klang, o None si no se sabe.
+
+    Klang no dice a los bots quién está en línea, pero sí cuántos son.
+    """
+    if ctx.guild is None:
+        return None
+    try:
+        guild = await asyncio.wait_for(
+            ctx.bot.fetch_guild(ctx.guild.id, with_counts=True), timeout=ONLINE_COUNT_TIMEOUT
+        )
+    except (discord.HTTPException, aiohttp.ClientError, OSError, asyncio.TimeoutError) as exc:
+        log.warning("Klang no dio el recuento de gente en línea: %s", exc or type(exc).__name__)
+        return None
+    count = guild.approximate_presence_count
+    return None if count is None else humanize_number(count)
+
+
+async def _adjust_response(ctx: Context, content: Any, embed: Any) -> Any:
+    """Retoca el embed en el sitio y devuelve el texto que hay que enviar."""
     command = ctx.command
     if command is None:
-        return
-    entry = PRESENCE_FIXES.get(command.qualified_name)
-    if entry is None:
-        return
-    module_name, fix = entry
-    if getattr(command.callback, "__module__", None) != module_name:
-        return
+        return content
+    name = command.qualified_name
+    module_name = ADJUSTED_COMMANDS.get(name)
+    if module_name is None or getattr(command.callback, "__module__", None) != module_name:
+        return content
     translator = getattr(sys.modules.get(module_name), "_", None)
     if translator is None:
-        return
+        return content
+    has_embed = isinstance(embed, discord.Embed)
     try:
-        fix(embed, translator, get_locale())
+        if name == "info":
+            if has_embed:
+                about.add_to_embed(embed, translator, get_locale())
+            elif isinstance(content, str):
+                return about.add_to_text(content, translator, get_locale())
+        elif has_embed and not ctx.bot.intents.presences:
+            if name == "userinfo":
+                fix_userinfo(embed, translator, get_locale())
+            else:
+                fix_serverinfo(embed, translator, get_locale(), await _online_count(ctx))
     except Exception:
-        log.exception("No se pudo retocar el embed de %s", command.qualified_name)
+        log.exception("No se pudo retocar la respuesta de %s", name)
+    return content
 
 
 class KlangCompat(commands.Cog):
@@ -117,35 +150,33 @@ class KlangCompat(commands.Cog):
 
     async def cog_load(self) -> None:
         self.bot.add_check(self._klang_check)
-        if not self.bot.intents.presences:
-            self._install_presence_fix()
+        self._install_send_patch()
         if self.bot.get_cog("Audio") is not None:
             log.warning("El cog Audio está cargado, pero no funciona en Klang: descárgalo con [p]unload audio.")
 
     async def cog_unload(self) -> None:
         self.bot.remove_check(self._klang_check)
-        self._remove_presence_fix()
+        self._remove_send_patch()
 
-    # Sin presencias, userinfo y serverinfo dirían que todos están desconectados.
-    # Mientras este cog está cargado, sus embeds se retocan justo antes de enviarse.
+    # Mientras este cog está cargado, las respuestas de ADJUSTED_COMMANDS se
+    # retocan justo antes de enviarse: info nombra esta adaptación y, si no hay
+    # presencias, userinfo y serverinfo no dicen que todos están desconectados.
 
-    def _install_presence_fix(self) -> None:
+    def _install_send_patch(self) -> None:
         original = Context.send
         if getattr(original, _SEND_MARKER, False):
             return
 
         @functools.wraps(original)
         async def send(ctx: Context, content: Any = None, **kwargs: Any) -> Any:
-            embed = kwargs.get("embed")
-            if isinstance(embed, discord.Embed):
-                _fix_presence_embed(ctx, embed)
+            content = await _adjust_response(ctx, content, kwargs.get("embed"))
             return await original(ctx, content, **kwargs)
 
         setattr(send, _SEND_MARKER, True)
         Context.send = send
         self._original_send = original
 
-    def _remove_presence_fix(self) -> None:
+    def _remove_send_patch(self) -> None:
         if self._original_send is not None and getattr(Context.send, _SEND_MARKER, False):
             Context.send = self._original_send
         self._original_send = None
@@ -182,7 +213,7 @@ class KlangCompat(commands.Cog):
             f"Members:       {'sí' if intents.members else 'no'}",
             f"Message cont.: {'sí' if intents.message_content else 'no'}",
             f"Presences:     {'sí' if intents.presences else 'no'}",
-            f"Estado oculto: {'sí (userinfo, serverinfo)' if self._original_send else 'no'}",
+            f"Estado oculto: {'no' if intents.presences else 'sí (userinfo; serverinfo solo da el total)'}",
             f"Servidores:    {len(self.bot.guilds)} (máximo 100 hasta verificar el bot)",
         ]
         await ctx.send(box("\n".join(lines)))
