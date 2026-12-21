@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "red-klang"
-version = "0.1.1"
+version = "0.1.2"
 description = "Unofficial: run Red-DiscordBot on Klang (klang.gg)"
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 # Lo que exige Red 3.5.
 requires-python = ">=3.8.1,<3.12"
 dependencies = [
-    "klang-dpy>=0.1,<0.2",
+    "klang-dpy>=0.1.2,<0.2",
     # 3.5.25 trae --disable-privileged-intent, que usa el lanzador.
     "Red-DiscordBot>=3.5.25,<3.6",
 ]
