@@ -38,8 +38,13 @@ también desaparecen de la ayuda.
 - `set status playing/listening/watching/…`: Klang ignora las actividades; `set status online`,
   `idle`, `dnd` e `invisible` sí funcionan.
 
-Además, como Klang no da presencias a los bots, `userinfo` y `serverinfo` dicen que el estado no
-está disponible en vez de mostrar a todo el mundo desconectado.
+Además, como Klang no da presencias a los bots, `userinfo` dice que el estado no está disponible en
+vez de mostrar a todo el mundo desconectado. `serverinfo` muestra cuánta gente hay en línea, según
+la API de Klang (que lo actualiza cada minuto); si esa consulta falla, muestra solo el número de
+miembros.
+
+`[p]info` incluye una línea con la versión de red-klang y un enlace a este repositorio. Los créditos
+de Red se quedan como están.
 
 Comandos del dueño: `[p]klang info` (direcciones, intents, cortafuegos) y
 `[p]klang unsupported` (la lista de arriba).

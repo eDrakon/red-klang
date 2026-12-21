@@ -27,7 +27,7 @@ flowchart TB
     subgraph process["Bot process (red-klang)"]
         launcher["red-klang launcher<br/>1. applies klang-dpy<br/>2. registers KlangCompat<br/>3. starts Red"]
         red["Red-DiscordBot<br/>with its cogs"]
-        compat["KlangCompat cog<br/>blocks what Klang doesn't support<br/>and hides status without presences"]
+        compat["KlangCompat cog<br/>blocks what Klang doesn't support<br/>and corrects status without presences"]
         dpy["discord.py"]
         patches["klang-dpy<br/>Klang addresses, links, IDs,<br/>emojis and install link"]
         firewall["klang-dpy firewall"]
@@ -115,7 +115,7 @@ What Klang doesn't allow, and how red-klang handles it:
 | let a bot change its profile through the API | Blocks `set bot avatar`, `banner` and `username`, and points to the portal |
 | apply activities (playing, listening…) | Blocks `set status playing` and similar. `online`, `idle`, `dnd` and `invisible` work |
 | delete messages when banning | Blocks `softban`, which would only kick |
-| give presences to bots | `userinfo` and `serverinfo` say status isn't available, instead of showing everyone offline |
+| give presences to bots | `userinfo` says status isn't available, instead of showing everyone offline. `serverinfo` shows how many people are online, which Klang does give |
 | render `:emoji:` codes | They're sent converted to Unicode emoji |
 
 `[p]klang unsupported` lists everything that's blocked and `[p]klang info` shows the configuration.

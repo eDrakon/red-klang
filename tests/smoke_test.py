@@ -161,6 +161,32 @@ def _():
     assert getattr(dpy_interactions.interaction_message_response_params, "_klang_dpy_patched", False)
 
 
+@check("fetch_guild y fetch_guilds mandan with_counts como lo espera Klang")
+async def _():
+    class Sent(Exception):
+        pass
+
+    class FakeSession:
+        def request(self, method, url, **kwargs):
+            raise Sent(kwargs["params"]["with_counts"])
+
+    http = discord.http.HTTPClient(asyncio.get_running_loop())
+    http._HTTPClient__session = FakeSession()
+    http._global_over = asyncio.Event()
+    http._global_over.set()
+    for call, expected in (
+        (lambda: http.get_guild(1), "true"),
+        (lambda: http.get_guild(1, with_counts=False), "false"),
+        (lambda: http.get_guilds(1), "true"),
+    ):
+        try:
+            await call()
+        except Sent as sent:
+            assert sent.args[0] == expected, sent.args
+        else:
+            raise AssertionError("no se envió la petición")
+
+
 @check("Cortafuegos: bloquea Discord sin conectarse")
 async def _():
     import aiohttp
@@ -295,6 +321,102 @@ def _():
     )
     assert fix_serverinfo(detailed, general._, "en-US")
     assert detailed.fields[0].value == "Humans: **1**  • Bots: **1** ", detailed.fields[0].value
+
+
+@check("KlangCompat: serverinfo muestra el recuento en línea de Klang")
+def _():
+    import redbot.cogs.general.general as general
+
+    from red_klang.cogs.klangcompat.presence import fix_serverinfo
+
+    short = discord.Embed()
+    short.add_field(name="Users online", value="0/1,204")
+    assert fix_serverinfo(short, general._, "en-US", "37")
+    assert (short.fields[0].name, short.fields[0].value) == ("Users online", "37/1,204"), short.fields[0]
+
+    detailed = discord.Embed()
+    detailed.add_field(
+        name="Members:",
+        value="Users online: **0/2**\nHumans: **1**  • Bots: **1** \n\N{LARGE GREEN CIRCLE} **0** ",
+    )
+    assert fix_serverinfo(detailed, general._, "en-US", "1")
+    expected = "Users online: **1/2**\nHumans: **1**  • Bots: **1** "
+    assert detailed.fields[0].value == expected, detailed.fields[0].value
+
+
+def _fake_context(name, callback, fetch_guild=None):
+    from redbot.core.commands.context import Context
+
+    ctx = Context.__new__(Context)
+    ctx.command = SimpleNamespace(qualified_name=name, callback=callback)
+    ctx.message = SimpleNamespace(guild=SimpleNamespace(id=1))
+    ctx.bot = SimpleNamespace(intents=discord.Intents.none(), fetch_guild=fetch_guild)
+    return ctx
+
+
+@check("KlangCompat: serverinfo aguanta que Klang no dé el recuento")
+async def _():
+    import logging
+
+    from redbot.cogs.general.general import General
+
+    from red_klang.cogs.klangcompat import klangcompat
+
+    async def value_with(fetch_guild):
+        embed = discord.Embed()
+        embed.add_field(name="Users online", value="0/2")
+        ctx = _fake_context("serverinfo", General.serverinfo.callback, fetch_guild)
+        assert await klangcompat._adjust_response(ctx, None, embed) is None
+        return embed.fields[0].value
+
+    async def works(guild_id, *, with_counts):
+        assert guild_id == 1 and with_counts
+        return SimpleNamespace(approximate_presence_count=1)
+
+    async def no_count(guild_id, *, with_counts):
+        return SimpleNamespace(approximate_presence_count=None)
+
+    async def fails(guild_id, *, with_counts):
+        raise discord.HTTPException(SimpleNamespace(status=500, reason="x"), "x")
+
+    async def hangs(guild_id, *, with_counts):
+        await asyncio.sleep(60)
+
+    timeout = klangcompat.ONLINE_COUNT_TIMEOUT
+    klangcompat.ONLINE_COUNT_TIMEOUT = 0.05
+    logging.disable(logging.WARNING)
+    try:
+        assert await value_with(works) == "1/2"
+        for broken in (no_count, fails, hangs):
+            assert await value_with(broken) == "2", broken.__name__
+    finally:
+        logging.disable(logging.NOTSET)
+        klangcompat.ONLINE_COUNT_TIMEOUT = timeout
+
+
+@check("KlangCompat: info nombra red-klang, con y sin embed, y conserva los créditos de Red")
+async def _():
+    import red_klang
+    from redbot.core.core_commands import Core
+
+    from red_klang.cogs.klangcompat.about import REPO_URL
+    from red_klang.cogs.klangcompat.klangcompat import _adjust_response
+
+    ctx = _fake_context("info", Core.info.callback)
+    embed = discord.Embed()
+    embed.add_field(name="Red version", value="3.5")
+    embed.add_field(name="About Red", value="créditos")
+    await _adjust_response(ctx, None, embed)
+    assert [f.name for f in embed.fields] == ["Red version", "Red on Klang", "About Red"], embed.fields
+    assert red_klang.__version__ in embed.fields[1].value and REPO_URL in embed.fields[1].value
+    assert embed.fields[2].value == "créditos"
+
+    text = await _adjust_response(ctx, "**About Red**\ncréditos", None)
+    assert text.startswith("**Red on Klang**") and text.endswith("**About Red**\ncréditos"), text
+    # Los otros mensajes de info, y los comandos de otros cogs llamados igual, no se tocan.
+    assert await _adjust_response(ctx, "**References**", None) == "**References**"
+    other = _fake_context("info", lambda: None)
+    assert await _adjust_response(other, "**About Red**\n", None) == "**About Red**\n"
 
 
 if "--network" in sys.argv:
