@@ -231,6 +231,27 @@ def _():
     assert Red._pre_connect.__wrapped__ is original
 
 
+@check("Red: el aviso de versión nueva encuentra redbot-update")
+def _():
+    # Si no lo encuentra, on_ready falla y el bot se cierra en cuanto sale otra versión de Red.
+    import subprocess
+
+    import redbot_update
+    from redbot.core._events import get_outdated_red_messages
+
+    message, _rich = get_outdated_red_messages("99.0.0")
+    binary = redbot_update.find_redbot_update_bin()
+    assert binary in message, message
+
+    # En la imagen es el script de docker/redbot-update, no el binario de Go.
+    with open(binary, "rb") as fp:
+        is_script = fp.read(2) == b"#!"
+    if is_script:
+        result = subprocess.run([binary], capture_output=True, text=True)
+        assert result.returncode == 1, result.returncode
+        assert "recreate the container" in result.stderr, result.stderr
+
+
 @check("KlangCompat: motivos de bloqueo")
 def _():
     from red_klang.cogs.klangcompat.klangcompat import unsupported_reason

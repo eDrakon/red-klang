@@ -23,6 +23,11 @@ COPY packages/ /src/packages/
 RUN pip install /src/packages/klang-dpy /src/packages/red-klang \
     && find /opt/red -name '__pycache__' -type d -prune -exec rm -rf {} +
 
+# redbot-update: en la imagen no sirve (ver el script), y el binario de Go que
+# trae Red arrastra los fallos de seguridad de su versión de Go. Se sustituye
+# aquí, antes de copiar el entorno, para que el binario no quede en ninguna capa.
+COPY --chmod=0755 docker/redbot-update /opt/red/bin/redbot-update
+
 # --- Etapa 2: la imagen final, sin compiladores.
 FROM docker.io/library/python:${PYTHON_VERSION}-alpine
 
@@ -35,7 +40,11 @@ LABEL org.opencontainers.image.title="red-klang" \
 # tini: reenvía las señales a Red para que se apague limpio.
 # apk upgrade: recoge los parches de Alpine publicados después de la imagen
 # base, así cada reconstrucción sale con los fallos de seguridad corregidos.
+# pip uninstall: el Python de la imagen base trae setuptools, con copias
+# viejas de jaraco.context y wheel que tienen fallos de seguridad. Red no lo
+# usa: tiene el suyo en /opt/red.
 RUN apk upgrade --no-cache \
+    && python -m pip uninstall --yes --no-cache-dir --disable-pip-version-check --root-user-action=ignore setuptools wheel \
     && apk add --no-cache git libstdc++ tini \
     && addgroup -g 1000 red \
     && adduser -D -u 1000 -G red -h /home/red red \

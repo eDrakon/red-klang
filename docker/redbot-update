@@ -1,0 +1,18 @@
+#!/bin/sh
+# Ocupa el lugar del binario redbot-update de Red dentro de la imagen.
+#
+# redbot-update actualiza Red en su entorno virtual, y en la imagen eso no
+# sirve: /opt/red es de root y lo instalado se perdería al recrear el
+# contenedor. Además, el binario original está escrito en Go y trae consigo
+# los fallos de seguridad de la versión de Go con la que se compiló.
+#
+# Pero el archivo tiene que existir: cuando sale una versión nueva de Red, el
+# bot lo busca al arrancar para mostrar el comando de actualización, y si no
+# lo encuentra se cierra con un error crítico.
+cat >&2 <<'EOF'
+red-klang: dentro de la imagen, Red no se actualiza con redbot-update.
+Descarga la imagen nueva y vuelve a crear el contenedor; los datos de /data se conservan.
+Inside the image, Red is not updated with redbot-update.
+Pull the new image and recreate the container; the data in /data is kept.
+EOF
+exit 1
