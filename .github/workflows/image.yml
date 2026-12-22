@@ -82,16 +82,21 @@ jobs:
       - name: Smoke tests
         run: docker run --rm -v "$PWD/tests:/tests:ro" red-klang:ci python /tests/smoke_test.py
 
-      - name: Trivy scan (report for the Security tab)
+      # One scan; the next steps turn its result into the Security tab report and the log table.
+      - name: Trivy scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: red-klang:ci
           scanners: vuln,secret
-          format: sarif
-          output: trivy.sarif
-          severity: CRITICAL,HIGH,MEDIUM
+          format: json
+          output: trivy.json
           ignore-unfixed: true
           exit-code: "0"
+
+      - name: Trivy report (all severities for the Security tab, critical and high in the log)
+        run: |
+          trivy convert --format sarif --output trivy.sarif trivy.json
+          trivy convert --format table --severity CRITICAL,HIGH trivy.json
 
       - name: Upload Trivy report
         if: always() && github.event_name != 'pull_request'
@@ -99,17 +104,6 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: trivy-image
-
-      - name: Trivy scan (summary in the log)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: red-klang:ci
-          scanners: vuln,secret
-          format: table
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "0"
-          skip-setup-trivy: true
 
       # The image must never carry a secret: fail before publishing if Trivy finds one.
       - name: Trivy secret check (blocks publishing)
