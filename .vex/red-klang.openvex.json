@@ -1,0 +1,60 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/eDrakon/red-klang/blob/main/.vex/red-klang.openvex.json",
+  "author": "eDrakon",
+  "timestamp": "2026-12-31T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "@id": "https://nvd.nist.gov/vuln/detail/CVE-2025-47273",
+        "name": "CVE-2025-47273",
+        "aliases": [
+          "GHSA-5rjg-fvgr-3xxf",
+          "PYSEC-2025-49"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/setuptools@70.3.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The image doesn't contain setuptools 70.3.0. pip vendors only its pkg_resources module (pip/_vendor/pkg_resources/__init__.py) and lists the whole package in its SBOM (pip/_vendor/bom.cdx.json), which is what scanners read. The flaw is in setuptools/package_index.py, which pip doesn't include."
+    },
+    {
+      "vulnerability": {
+        "@id": "https://nvd.nist.gov/vuln/detail/CVE-2026-59890",
+        "name": "CVE-2026-59890",
+        "aliases": [
+          "GHSA-h35f-9h28-mq5c",
+          "PYSEC-2026-3447"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/setuptools@70.3.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The image doesn't contain setuptools 70.3.0. pip vendors only its pkg_resources module (pip/_vendor/pkg_resources/__init__.py) and lists the whole package in its SBOM (pip/_vendor/bom.cdx.json), which is what scanners read. The flaw is in how setuptools applies MANIFEST.in when it builds a source distribution, which pip doesn't include."
+    },
+    {
+      "vulnerability": {
+        "@id": "https://github.com/advisories/GHSA-xmj3-9gf7-h52w",
+        "name": "GHSA-xmj3-9gf7-h52w",
+        "aliases": []
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/setuptools@70.3.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The image doesn't contain setuptools 70.3.0. pip vendors only its pkg_resources module (pip/_vendor/pkg_resources/__init__.py) and lists the whole package in its SBOM (pip/_vendor/bom.cdx.json), which is what scanners read. The flaw is in setuptools/wheel.py, which pip doesn't include."
+    }
+  ]
+}

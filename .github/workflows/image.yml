@@ -5,7 +5,8 @@
 # - Every Monday (and on demand): rebuilds the latest release from scratch, so it picks up
 #   Alpine and Python security fixes, scans it again and republishes it.
 #
-# Trivy's findings go to the repository's Security tab (code scanning).
+# Trivy's findings go to the repository's Security tab (code scanning), except the ones that
+# .vex/red-klang.openvex.json declares, with the reason, as not affecting the image.
 #
 # Actions are pinned to a commit (the comment says which version); Dependabot updates them.
 name: Image
@@ -41,6 +42,9 @@ jobs:
       - name: Choose what to build
         id: target
         run: |
+          # Kept outside the checkout: the release checked out below may not have this file.
+          cp .vex/red-klang.openvex.json "$RUNNER_TEMP/"
+
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/red-klang"
           tag=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -85,6 +89,9 @@ jobs:
       # One scan; the next steps turn its result into the Security tab report and the log table.
       - name: Trivy scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_VEX: ${{ runner.temp }}/red-klang.openvex.json
+          TRIVY_SHOW_SUPPRESSED: "true" # keeps them in the result, so the log lists them
         with:
           image-ref: red-klang:ci
           scanners: vuln,secret
@@ -96,7 +103,7 @@ jobs:
       - name: Trivy report (all severities for the Security tab, critical and high in the log)
         run: |
           trivy convert --format sarif --output trivy.sarif trivy.json
-          trivy convert --format table --severity CRITICAL,HIGH trivy.json
+          trivy convert --format table --severity CRITICAL,HIGH --show-suppressed trivy.json
 
       - name: Upload Trivy report
         if: always() && github.event_name != 'pull_request'
