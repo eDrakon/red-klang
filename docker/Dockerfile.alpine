@@ -52,8 +52,12 @@ LABEL org.opencontainers.image.title="red-klang" \
 # pip uninstall: el Python de la imagen base trae setuptools, con copias
 # viejas de jaraco.context y wheel que tienen fallos de seguridad, y un pip
 # viejo, que también los tiene. Red no los usa: tiene los suyos en /opt/red.
+# ensurepip: guarda otra copia de ese pip y ese setuptools, para instalarlos en
+# los entornos virtuales nuevos. El de Red ya está creado. Sin él, dentro del
+# contenedor solo funciona `python -m venv --without-pip`.
 RUN apk upgrade --no-cache \
     && python -m pip uninstall --yes --no-cache-dir --disable-pip-version-check --root-user-action=ignore setuptools wheel pip \
+    && rm -rf /usr/local/lib/python3.*/ensurepip \
     && apk add --no-cache git libstdc++ tini \
     && addgroup -g 1000 red \
     && adduser -D -u 1000 -G red -h /home/red red \
